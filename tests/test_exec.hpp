@@ -163,6 +163,7 @@ struct PopenExec final : tools::Exec {
             ::dup2(fds[1], 2);
             ::close(fds[0]); ::close(fds[1]);
             if (r.cwd && ::chdir(r.cwd->c_str()) != 0) ::_exit(127);
+            for (const auto& [k, v] : r.env) ::setenv(k.c_str(), v.c_str(), 1);   // layered on top
             std::vector<char*> argv;
             std::string exe = r.program.exe;
             argv.push_back(exe.data());

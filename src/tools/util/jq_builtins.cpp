@@ -197,8 +197,59 @@ std::string narrow(std::wstring_view w) {
 }
 
 // ── regex ──────────────────────────────────────────────────────────────────
+// The locale imbued below is not enough on every host: macOS's libstdc++
+// uses the "generic" locale model, whose wide ctype is ASCII-only even for
+// "C.UTF-8", so `test("WÖRLD"; "i")` and `\w` on "wörld" broke there.
+// These traits ask the locale first, then fall back to a small built-in
+// table for the scripts agents actually meet (Latin, Greek, Cyrillic, and
+// "any non-ASCII letter-ish code point" for \w).
+[[nodiscard]] constexpr bool u_letter(std::uint32_t c) {
+    return (c >= 0xC0 && c <= 0x24F && c != 0xD7 && c != 0xF7)
+        || (c >= 0x250 && c <= 0x2AF)                      // IPA
+        || (c >= 0x370 && c <= 0x3FF && c != 0x37E && c != 0x387)   // Greek
+        || (c >= 0x400 && c <= 0x52F && !(c >= 0x482 && c <= 0x489)) // Cyrillic
+        || (c >= 0x531 && c <= 0x587)                      // Armenian
+        || (c >= 0x5D0 && c <= 0x5EA) || (c >= 0x620 && c <= 0x64A)  // Hebrew, Arabic
+        || (c >= 0x900 && c <= 0xDFF)                      // Indic
+        || (c >= 0x1E00 && c <= 0x1FFF)                    // Latin ext. additional, Greek ext.
+        || (c >= 0x3040 && c <= 0x30FF) || (c >= 0x3400 && c <= 0x9FFF)  // kana, CJK
+        || (c >= 0xAC00 && c <= 0xD7A3);                   // Hangul
+}
+[[nodiscard]] constexpr std::uint32_t u_fold(std::uint32_t c) {
+    if (c >= 0xC0 && c <= 0xDE && c != 0xD7) return c + 0x20;
+    if (c >= 0x100 && c <= 0x137) return c | 1u;
+    if (c >= 0x139 && c <= 0x148) return (c & 1u) ? c + 1 : c;
+    if (c >= 0x14A && c <= 0x177) return c | 1u;
+    if (c == 0x178) return 0xFF;
+    if (c >= 0x179 && c <= 0x17E) return (c & 1u) ? c + 1 : c;
+    if (c >= 0x391 && c <= 0x3AB && c != 0x3A2) return c + 0x20;
+    if (c >= 0x400 && c <= 0x40F) return c + 0x50;
+    if (c >= 0x410 && c <= 0x42F) return c + 0x20;
+    if (c >= 0x460 && c <= 0x4FF && !(c >= 0x482 && c <= 0x489)) return c | 1u;
+    if (c >= 0x1E00 && c <= 0x1EFF) return c | 1u;
+    return c;
+}
+
+struct UTraits : std::regex_traits<wchar_t> {
+    using base = std::regex_traits<wchar_t>;
+    wchar_t translate_nocase(wchar_t c) const {
+        const wchar_t l = base::translate_nocase(c);
+        if (l != c || static_cast<std::uint32_t>(c) < 0x80) return l;
+        return static_cast<wchar_t>(u_fold(static_cast<std::uint32_t>(c)));
+    }
+    bool isctype(wchar_t c, char_class_type cls) const {
+        if (base::isctype(c, cls)) return true;
+        // A non-ASCII letter belongs to every class that holds 'a' (alpha,
+        // alnum, \w, …); lower/upper are left to the locale.
+        return static_cast<std::uint32_t>(c) >= 0x80 && u_letter(static_cast<std::uint32_t>(c))
+            && base::isctype(L'a', cls) && base::isctype(L'A', cls);
+    }
+};
+using WRegex = std::basic_regex<wchar_t, UTraits>;
+using WRegexIt = std::regex_iterator<std::wstring::const_iterator, wchar_t, UTraits>;
+
 struct Re {
-    std::wregex re;
+    WRegex re;
     std::vector<std::string> names;   // per capture group; "" = unnamed
     bool global = false, skip_empty = false;
 };
@@ -311,8 +362,8 @@ template <class F>
 void for_matches(const std::wstring& s, const Re& r, F&& f) {
     if (s.size() > (4u << 20)) throw Fatal{"string too long for regex (4M characters cap)"};
     try {
-        auto begin = std::wsregex_iterator(s.begin(), s.end(), r.re);
-        for (auto it = begin; it != std::wsregex_iterator(); ++it) {
+        auto begin = WRegexIt(s.begin(), s.end(), r.re);
+        for (auto it = begin; it != WRegexIt(); ++it) {
             if (r.skip_empty && it->length(0) == 0) continue;
             f(*it);
             if (!r.global) break;

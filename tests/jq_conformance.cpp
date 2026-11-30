@@ -45,6 +45,19 @@ int main(int argc, char** argv) {
         std::cout << "no usable `" << jq << "` binary; skipping\n";
         return 77;
     }
+    // The reference is jq 1.8+. 1.7.x (Ubuntu 24.04's apt jq) has bugs 1.8
+    // fixed and json_query follows the fix: indices/index count BYTES, not
+    // code points, and ltrimstr/rtrimstr pass non-strings through silently.
+    {
+        FILE* p = ::popen((shell_quote(jq) + " --version 2>/dev/null").c_str(), "r");
+        char v[64] = {};
+        if (p) { (void)std::fgets(v, sizeof v, p); ::pclose(p); }
+        int maj = 0, min = 0;
+        if (std::sscanf(v, "jq-%d.%d", &maj, &min) != 2 || maj < 1 || (maj == 1 && min < 8)) {
+            std::cout << "`" << jq << "` is " << v << "need jq >= 1.8 as the reference; skipping\n";
+            return 77;
+        }
+    }
     std::ifstream in(argv[1]);
     const auto doc = nlohmann::ordered_json::parse(in);
     std::ifstream qs(argv[2]);

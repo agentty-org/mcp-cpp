@@ -43,6 +43,10 @@ jobs:
           sudo apt-get install -y g++-16 ninja-build
           echo "CC=gcc-16" >> "$GITHUB_ENV"
           echo "CXX=g++-16" >> "$GITHUB_ENV"
+          # jq_conformance needs jq >= 1.8 as its reference; apt ships 1.7.1.
+          sudo curl -fsSL -o /usr/local/bin/jq https://github.com/jqlang/jq/releases/download/jq-1.8.1/jq-linux-amd64
+          sudo chmod +x /usr/local/bin/jq
+          jq --version
 
       - name: Install toolchain (macOS)
         if: runner.os == 'macOS'
