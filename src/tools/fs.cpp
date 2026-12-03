@@ -286,8 +286,8 @@ std::expected<ReadArgs, ToolError> check_read_args(ReadArgs a, const util::Bound
             for (const char* k : {"paths", "files", "file_paths"})
                 if (auto it = a.raw.find(k); it != a.raw.end() && it->is_array() && it->size() > 1)
                     return std::unexpected(ToolError::invalid_args(std::format(
-                        "read takes one `path`; got {} in `{}`. Make one read call per file "
-                        "(they run in parallel).", it->size(), k)));
+                        "read takes one `path`; got {} in `{}`. Make one read call per file.",
+                        it->size(), k)));
         // Name the keys that DID arrive: a typo in the key and an argument
         // object that never arrived look the same otherwise.
         return std::unexpected(ToolError::invalid_args(std::format(
