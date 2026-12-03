@@ -759,8 +759,7 @@ Detour analyze_detour(std::string_view cmd) {
                 // The steps list names each call.
                 d.param.clear();
                 d.bound.reset();
-                d.reason = "each step is its own native call; make them in one "
-                           "turn and they run in parallel, each with its own card.";
+                d.reason = "each step is its own native call.";
                 d.tool = "read";
                 d.intent = Intent::ReadFile;
             } else if (v.param != d.param) {
@@ -804,8 +803,9 @@ std::string bash_tool_suggestion(const Detour& d) {
         for (std::size_t i = 0; i < d.steps.size() && i < kShow; ++i)
             tip += (i ? "; " : "") + ("`" + d.steps[i] + "`");
         if (d.steps.size() > kShow) tip += "; \u2026";
-        tip += " \u2014 make them in one turn and they run in parallel, each "
-               "with its own card.";
+        // Which calls, not how to issue them: whether several calls in one
+        // turn run in parallel, and how they are shown, is the host's to say.
+        tip += ".";
         return tip;
     }
     if (!d.param.empty()) {

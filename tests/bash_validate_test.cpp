@@ -416,6 +416,10 @@ TEST_CASE("bash_validate") {
         CHECK(t.find("2 native calls") != std::string::npos);
         CHECK(t.find("`git_log count: 5, oneline: true`") != std::string::npos);
         CHECK(t.find("`git_status`") != std::string::npos);
+        // Which calls only: the host decides how they run and are shown.
+        CHECK(t.ends_with("`git_status`."));
+        CHECK(t.find("parallel") == std::string::npos);
+        CHECK(t.find("card") == std::string::npos);
         const auto m = tip("sed -n 1,5p a.cpp; grep -n x b.cpp");
         CHECK(m.find("`read start_line: 1, end_line: 5`") != std::string::npos);
         CHECK(m.find("`grep case_sensitive: true`") != std::string::npos);
