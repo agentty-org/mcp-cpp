@@ -407,6 +407,7 @@ ExecResult run_read(const Call& call, const ReadArgs& a) {
                 // what the caller can see and reason about.
                 if (seen
                     && seen->mtime == current_mtime
+                    && seen->size == call.fs().stat(p).size
                     && covers(*seen, a.offset, a.limit, seen->total)
                     && !seen->content.empty()) {
                     // Serve from the cache (don't refuse with "refer to the
@@ -657,7 +658,7 @@ ExecResult run_read(const Call& call, const ReadArgs& a) {
                 // with "you already read this" would be answering a request
                 // for content with a table of contents.
                 call.with([&](ToolState& st) {
-                    st.reads[{call.reader, canon.string()}] = ReadCacheEntry{current_mtime, 1, 1, 0, {}};
+                    st.reads[{call.reader, canon.string()}] = ReadCacheEntry{current_mtime, 1, 1, 0, {}, 0};
                 });
             }
         }
@@ -820,8 +821,9 @@ ExecResult run_read(const Call& call, const ReadArgs& a) {
             // the file replay the symbol body as "[cached]" instead of the
             // lines asked for.
             ReadCacheEntry entry = a.symbol.empty()
-                ? ReadCacheEntry{current_mtime, a.offset, a.limit, total_lines, out}
-                : ReadCacheEntry{current_mtime, 1, 1, 0, {}};
+                ? ReadCacheEntry{current_mtime, a.offset, a.limit, total_lines, out,
+                                 static_cast<std::uintmax_t>(content.size())}
+                : ReadCacheEntry{current_mtime, 1, 1, 0, {}, 0};
             call.with([&](ToolState& st) {
                 st.reads[{call.reader, canon.string()}] = std::move(entry);
             });
@@ -988,7 +990,7 @@ ExecResult run_write(const Call& call, const WriteArgs& a) {
         std::error_code mt_ec;
         auto new_mtime = call.fs().stat(p).mtime;
         if (!mt_ec) {
-            record_seen(call, p, new_mtime,
+            record_written(call, p, new_mtime,
                                    static_cast<std::uintmax_t>(content.size()),
                                    util::cheap_content_hash(content));
         }
@@ -1205,6 +1207,13 @@ ExecResult run_move(const Call& call, const MoveArgs& a) {
                 "moved (copied) to " + a.destination.string()
                 + " but could not remove the source: " + copy_ec.message()));
     }
+    // Both ends changed under any cached read: the source is gone, the
+    // destination holds other bytes. Keys are the pre-move canonical paths.
+    call.with([&](ToolState& st) {
+        std::erase_if(st.reads, [&](const auto& kv) {
+            return kv.first.second == src_key.string() || kv.first.second == dst_key.string();
+        });
+    });
     return ToolOutput{std::format("Moved {} -> {}", a.source.string(), a.destination.string()), std::nullopt};
 }
 

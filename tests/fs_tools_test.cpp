@@ -5,6 +5,7 @@
 // bodies behave and that write/edit carry a FileChange back via the meta.
 
 #include "support/disk_files.hpp"
+#include <fstream>
 #include <mcp/tools/toolset.hpp>
 #include <mcp/tools/host.hpp>
 #include <mcp/tools/toolset.hpp>
@@ -349,6 +350,33 @@ TEST_CASE("fs_tools") {
         assert(rd2.text.find("line1") != std::string::npos);
         assert(rd2.text.find("line3") != std::string::npos);
         std::puts("read: cache hit serves content ok");
+    }
+
+    // ── an edit in the SAME mtime tick still invalidates the cache ──────
+    //
+    // The cache proves "unchanged" by mtime. libstdc++ on macOS reports whole
+    // seconds, so read -> edit -> read inside one second kept the mtime and
+    // the second read replayed the text from BEFORE the edit (agentty's macOS
+    // nightly, toolset_e2e). Force that here on any OS: put the old mtime
+    // back after the edit, and keep the size equal (beta -> gama) so a size
+    // check alone can't catch it either. Our own write has to.
+    {
+        auto p = root / "same_tick.txt";
+        { std::ofstream(p) << "alpha beta\n"; }
+        auto args = obj(); args["path"] = p.string();
+        auto r1 = call(*provider, "read", args);
+        assert(!r1.is_error && r1.text.find("alpha beta") != std::string::npos);
+        const auto old_mtime = fs::last_write_time(p);
+        auto ea = obj();
+        ea["path"] = p.string(); ea["old_text"] = "beta"; ea["new_text"] = "gama";
+        auto ed = call(*provider, "edit", ea);
+        assert(!ed.is_error);
+        fs::last_write_time(p, old_mtime);
+        auto r2 = call(*provider, "read", args);
+        assert(!r2.is_error);
+        assert(r2.text.find("alpha gama") != std::string::npos);
+        assert(r2.text.find("[cached") == std::string::npos);
+        std::puts("read: an edit in the same mtime tick is not served from cache ok");
     }
 
     // ── paging must never deadlock against the sentinel ─────────────────

@@ -90,6 +90,10 @@ struct ReadSeen {
     int         limit  = 0;   // line count; 0 = whole file
     int         total  = 0;   // the file's length when read; 0 = unknown
     std::string content;      // the bytes served
+    // The file's size when read. mtime alone can't prove "unchanged": some
+    // clocks are coarse (libstdc++ on macOS reports whole seconds), so a
+    // change in the same second keeps the mtime. Size catches most of those.
+    std::uintmax_t size = 0;
 };
 
 // A background process started by process_start. Immutable once it is in

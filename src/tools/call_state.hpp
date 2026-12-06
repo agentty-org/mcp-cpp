@@ -56,4 +56,23 @@ inline void record_seen(const Call& c, const std::filesystem::path& path,
     return util::staleness_of(c.fs(), path, last_seen(c, path));
 }
 
+// A tool just WROTE `path`: record it like record_seen, and drop every
+// reader's `read` cache entry for the file. The cache proves "unchanged" by
+// mtime (and size), and a write in the same tick as the read it follows can
+// keep both -- libstdc++ on macOS has whole-second mtimes -- so the next
+// read served the text from BEFORE the edit. A write we made ourselves needs
+// no clock to know the cache is stale.
+inline void record_written(const Call& c, const std::filesystem::path& path,
+                           std::filesystem::file_time_type mtime, std::uintmax_t size,
+                           std::uint64_t content_hash) {
+    record_seen(c, path, mtime, size, content_hash);
+    std::error_code ec;
+    const auto canon = c.fs().canonical(path, ec);
+    if (ec) return;
+    const std::string key = canon.string();
+    c.with([&](ToolState& s) {
+        std::erase_if(s.reads, [&](const auto& kv) { return kv.first.second == key; });
+    });
+}
+
 }  // namespace mcp::tools::detail

@@ -1179,7 +1179,7 @@ ExecResult run_edit(const Call& call, const EditArgs& a) {
         return std::unexpected(ToolError::io(werr));
     {
         auto new_mtime = call.fs().stat(p).mtime;
-        record_seen(call, p, new_mtime, static_cast<std::uintmax_t>(on_disk.size()),
+        record_written(call, p, new_mtime, static_cast<std::uintmax_t>(on_disk.size()),
                     util::cheap_content_hash(on_disk));
     }
 
@@ -1672,7 +1672,7 @@ ExecResult run_apply_patch(const Call& call, const ApplyPatchArgs& a) {
     if (auto werr = util::write_file(*a.path, updated); !werr.empty())
         return std::unexpected(ToolError::io(werr));
     { std::error_code mt; auto nm = call.fs().stat(p).mtime;
-      if (!mt) record_seen(call, p, nm,
+      if (!mt) record_written(call, p, nm,
                    static_cast<std::uintmax_t>(updated.size()),
                    util::cheap_content_hash(updated)); }
 
@@ -1892,7 +1892,7 @@ ExecResult run_apply_patch_multi(const Call& call, const ApplyPatchArgs& a) {
         done.push_back(i);
         if (pl.op.kind != FileOp::Delete) {
             const auto& q = pl.dst.path();
-            record_seen(call, q, call.fs().stat(q).mtime,
+            record_written(call, q, call.fs().stat(q).mtime,
                         static_cast<std::uintmax_t>(pl.updated.size()),
                         util::cheap_content_hash(pl.updated));
         }
