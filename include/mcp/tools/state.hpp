@@ -186,6 +186,9 @@ struct Call {
     std::string           reader;               // whose context a `read` serves
     // Trailers the host asked for on any commit this call makes.
     std::vector<std::string> commit_trailers;
+    // The tools the request this call came from can reach (cap::Request::
+    // reachable_tools); nullopt = all. Advice names only these.
+    std::optional<std::vector<std::string>> reachable_tools;
     std::function<bool()> cancelled;            // may be empty
     std::stop_token       stop;                 // the same cancel, as an event
     // Live output for the host to show while the call runs; may be empty.

@@ -451,5 +451,31 @@ TEST_CASE("bash_validate") {
         CHECK_FALSE(nudges(s));
     }
 
+    // Tips name only tools the request can reach (agentty #144's leftover:
+    // `git_diff` suggested under a profile without git tools).
+    {
+        using mcp::tools::util::detour_reachable;
+        const std::vector<std::string> no_git{"read", "grep", "glob", "list_dir", "shell"};
+        const std::vector<std::string> all_git{"read", "grep", "git_status", "git_log", "git_diff", "git_show"};
+        const auto gd = analyze_detour("git diff");
+        CHECK(gd.substitutable());
+        CHECK_FALSE(detour_reachable(gd, &no_git));
+        CHECK(bash_tool_suggestion(gd, &no_git).empty());            // nothing it can take
+        CHECK(bash_tool_suggestion(gd, &all_git).find("git_diff") != std::string::npos);
+        CHECK(bash_tool_suggestion(gd, nullptr) == bash_tool_suggestion(gd));
+        // A chain is all-or-nothing: one unreachable step drops the native tip.
+        const auto chain = analyze_detour("git log -3; git status");
+        CHECK(chain.step_tools.size() == 2);
+        CHECK(bash_tool_suggestion(chain, &no_git).find("git_") == std::string::npos);
+        CHECK_FALSE(bash_tool_suggestion(chain, &all_git).empty());
+        // The shell-side advice survives: `| head` is about the shell itself.
+        const auto bounded = analyze_detour("git diff | head -20");
+        const auto tip = bash_tool_suggestion(bounded, &no_git);
+        CHECK(tip.find("git_diff") == std::string::npos);
+        CHECK(tip.find("head_lines") != std::string::npos);
+        // A reachable tool is still suggested.
+        CHECK(bash_tool_suggestion(analyze_detour("cat f"), &no_git).find("read") != std::string::npos);
+    }
+
     CHECK(g_failures == 0);
 }

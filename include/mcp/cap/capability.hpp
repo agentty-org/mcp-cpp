@@ -28,6 +28,7 @@
 #include <cstdint>
 #include <functional>
 #include <initializer_list>
+#include <optional>
 #include <stop_token>
 #include <string>
 #include <string_view>
@@ -105,6 +106,11 @@ struct Request {
     // Trailers the host wants on any commit this call makes, e.g.
     // "Co-authored-by: agentty (model) <noreply@agentty.org>". Empty = none.
     std::vector<std::string> commit_trailers = {};
+    // The tools the model can call or load in the request this call came
+    // from (a host that plans its tool list per turn). Advice a tool gives
+    // the model -- the shell's "use `grep` instead" -- names only these.
+    // nullopt: the host didn't say; every tool counts as reachable.
+    std::optional<std::vector<std::string>> reachable_tools = std::nullopt;
     // The host's own per-call data, passed through untouched to whatever the
     // host plugged in (its Exec, SkillResolver, SubagentRunner). mcp-cpp
     // never reads it. Lets a host keep call-scoped facts off thread-locals.

@@ -754,7 +754,9 @@ ExecResult run_bash(const BashArgs& a, CallExec& exec) {
     // that replaces the shell idiom (limit:20, offset:-50, head_lines), not
     // a whole native call. Naming the tool is the advice models already
     // ignore; naming the parameter fixes the belief behind the pipe.
-    if (auto tip = util::bash_tool_suggestion(a.command); !tip.empty())
+    const auto& rt = exec.call().reachable_tools;
+    const auto* reach = rt ? &*rt : nullptr;
+    if (auto tip = util::bash_tool_suggestion(util::analyze_detour(a.command), reach); !tip.empty())
         body = tip + "\n\n" + body;
     return ToolOutput{std::move(body), std::nullopt};
 }

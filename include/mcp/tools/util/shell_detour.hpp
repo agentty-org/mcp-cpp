@@ -95,6 +95,10 @@ struct Detour {
     // several inspections (`git log -3; git status`). The tip lists them so
     // the model sees each call it should have made. Advisory text only.
     std::vector<std::string> steps;
+    // The native tool of each step, in the same order as `steps` (one entry
+    // for a single-step detour too). What a host checks against the tools
+    // the model can actually reach before it repeats the advice.
+    std::vector<std::string_view> step_tools;
     // A bounded tail stage folded into the verdict (see Bound).
     std::optional<Bound> bound;
     // True when the shell is genuinely required: an unbounded pipe into a
@@ -122,5 +126,15 @@ struct Detour {
 // Same, from a verdict already computed (so a caller that also logs the
 // verdict parses the command once).
 [[nodiscard]] std::string bash_tool_suggestion(const Detour& d);
+// Same, naming only tools the model can reach: a tip that sends the model to
+// a tool its request doesn't carry (`git_diff` under a profile without git
+// tools) is advice it can't take. With any step's tool out of `reachable`
+// the native-call tip is dropped; the head_lines/tail_lines tip, which is
+// about the shell tool itself, still applies. nullptr: everything reachable.
+[[nodiscard]] std::string bash_tool_suggestion(const Detour& d,
+                                               const std::vector<std::string>* reachable);
+// Whether every native tool `d` names is in `reachable` (nullptr: yes).
+[[nodiscard]] bool detour_reachable(const Detour& d,
+                                    const std::vector<std::string>* reachable) noexcept;
 
 } // namespace mcp::tools::util

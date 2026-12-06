@@ -126,6 +126,7 @@ make_provider(HostServices svc, ToolsetConfig cfg, std::string origin) {
                 call.files     = files.get();
                 call.reader    = req.reader;
                 call.commit_trailers = req.commit_trailers;
+                call.reachable_tools = req.reachable_tools;
                 call.cancelled = req.cancelled;
                 call.stop      = req.stop;
                 call.progress  = req.progress;

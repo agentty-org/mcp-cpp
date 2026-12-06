@@ -703,6 +703,7 @@ Detour analyze_detour(std::string_view cmd) {
         d.reason.clear();
         d.param.clear();
         d.steps.clear();
+        d.step_tools.clear();
         d.bound.reset();
         if (!tops.empty() && tops.back()->stage > 0)
             if (auto b = as_bound(*tops.back())) d.bound = *b;
@@ -745,6 +746,7 @@ Detour analyze_detour(std::string_view cmd) {
             if (!v.param.empty()) st += " " + v.param;
             if (!cwd.empty() && cwd != "?") st += " (in " + cwd + ")";
             d.steps.push_back(std::move(st));
+            d.step_tools.push_back(v.tool);
         }
         if (!any) {
             d.intent = v.intent;
@@ -770,6 +772,25 @@ Detour analyze_detour(std::string_view cmd) {
     }
     if (!any) return shell_work(Silence::Scaffold);   // only cd/echo: nothing to say
     return d;
+}
+
+bool detour_reachable(const Detour& d, const std::vector<std::string>* reachable) noexcept {
+    if (!reachable) return true;
+    const auto has = [&](std::string_view t) {
+        return std::find(reachable->begin(), reachable->end(), t) != reachable->end();
+    };
+    if (!d.tool.empty() && !has(d.tool)) return false;
+    for (auto t : d.step_tools)
+        if (!t.empty() && !has(t)) return false;
+    return true;
+}
+
+std::string bash_tool_suggestion(const Detour& d, const std::vector<std::string>* reachable) {
+    if (!d.substitutable() || detour_reachable(d, reachable)) return bash_tool_suggestion(d);
+    // The native call isn't on offer; only the shell-side advice is.
+    Detour shell_only = d;
+    shell_only.needs_shell = true;
+    return bash_tool_suggestion(shell_only);
 }
 
 std::string bash_tool_suggestion(const Detour& d) {
